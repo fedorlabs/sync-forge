@@ -147,7 +147,7 @@ final class SyncPipeline implements SyncPipelineInterface
                 $unchanged += $plan->unchanged;
                 $skipped += $chunkSkipped;
 
-                $this->reportChunk($context, new ChunkResult(
+                $chunkResult = new ChunkResult(
                     chunkIndex: $index,
                     rows: count($chunkRows),
                     inserted: $executionResult->inserted,
@@ -155,7 +155,7 @@ final class SyncPipeline implements SyncPipelineInterface
                     unchanged: $plan->unchanged,
                     skipped: $chunkSkipped,
                     processedRows: $processedRows,
-                ));
+                );
             } catch (Throwable $e) {
                 if (!$context->continueOnError) {
                     throw $e;
@@ -166,8 +166,11 @@ final class SyncPipeline implements SyncPipelineInterface
                     chunkIndex: $index,
                 );
                 $errors[] = $error;
-                $this->reportChunk($context, new ChunkResult($index, count($chunkRows), 0, 0, 0, 0, $processedRows, $error));
+                $chunkResult = new ChunkResult($index, count($chunkRows), 0, 0, 0, 0, $processedRows, $error);
             }
+
+            // Outside the try block: an exception of the user callback is not a chunk failure.
+            $this->reportChunk($context, $chunkResult);
         }
 
         $missingName = $context->deleteMissing ? 'deleteMissing' : 'markMissing';

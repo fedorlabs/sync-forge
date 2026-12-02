@@ -633,6 +633,28 @@ final class SyncPipelineSqliteTest extends TestCase
         self::assertSame([true, false], $reports);
     }
 
+    public function testExceptionFromProgressCallbackPropagatesAndIsNotRecordedAsChunkFailure(): void
+    {
+        $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
+        $sync = $this->buildCatalogSync($connection);
+        $calls = 0;
+
+        try {
+            $sync->for(SqliteCatalogStub::class)->key(['sku'])->chunkSize(1)->continueOnError()
+                ->source([['sku' => 'A', 'name' => 'A', 'price' => 1, 'is_active' => true], ['sku' => 'B', 'name' => 'B', 'price' => 1, 'is_active' => true]])
+                ->onChunk(static function (ChunkResult $chunk) use (&$calls): void {
+                    ++$calls;
+                    throw new \RuntimeException('callback failed');
+                })->run();
+            self::fail('The callback exception must reach the caller.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('callback failed', $e->getMessage());
+        }
+
+        self::assertSame(1, $calls);
+        self::assertSame(['A'], array_map('strval', $connection->fetchFirstColumn('SELECT sku FROM catalog ORDER BY sku')));
+    }
+
     public function testMarkMissingFlagsRowsInsteadOfDeletingThem(): void
     {
         $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);

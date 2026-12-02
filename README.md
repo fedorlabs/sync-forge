@@ -232,6 +232,8 @@ $syncForge->for(Product::class)->key(['sku'])->source($rows)
 
 The callback runs after every chunk, also after a failed one with `continueOnError()`
 (`$chunk->error` is set, `$chunk->isSuccess()` is false). `processedRows` is cumulative.
+An exception thrown by the callback is not a chunk failure: it propagates to the caller and stops the run
+(the reported chunk is already written).
 
 ### Chaining child records
 
