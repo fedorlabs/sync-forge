@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-03
+
 ### Changed
 - Types are resolved through the type provider of the connection on doctrine/dbal 4.6+ (the static `Type` registry is deprecated there) and through the static registry on older versions. The value conversion moved from the static `Executor\ParameterValue` to `Executor\ValueConverterInterface` with `Bridge\DoctrineDbal\DbalValueConverter`, so `DatabasePlatformContext::$platform` and `DiffContext::$platform` (added in 0.3.0) became `$valueConverter`. The diff no longer depends on DBAL classes.
 
