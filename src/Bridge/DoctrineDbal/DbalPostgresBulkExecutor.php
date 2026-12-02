@@ -12,13 +12,19 @@ use SyncForge\Executor\BulkExecutorInterface;
 use SyncForge\Executor\DatabasePlatformContext;
 use SyncForge\Executor\ExecutionContext;
 use SyncForge\Executor\ExecutionResult;
-use SyncForge\Executor\ParameterValue;
+use SyncForge\Executor\ValueConverterInterface;
 
 final class DbalPostgresBulkExecutor implements BulkExecutorInterface
 {
+    private readonly ValueConverterInterface $converter;
+
+    /**
+     * @throws Exception
+     */
     public function __construct(
         private readonly Connection $connection,
     ) {
+        $this->converter = new DbalValueConverter($connection);
     }
 
     public function supports(DatabasePlatformContext $platform): bool
@@ -96,7 +102,7 @@ final class DbalPostgresBulkExecutor implements BulkExecutorInterface
             foreach ($columns as $column) {
                 $param = sprintf('v_%d_%s', $rowIndex, $column);
                 $field = $this->resolveFieldByColumn($column, $context);
-                $value = $field !== null && array_key_exists($field, $row) ? ParameterValue::normalize($row[$field], $this->connection->getDatabasePlatform(), $context->metadata->fieldTypes[$field] ?? null) : null;
+                $value = $field !== null && array_key_exists($field, $row) ? $this->converter->toDatabaseValue($row[$field], $context->metadata->fieldTypes[$field] ?? null) : null;
 
                 $placeholders[] = ':' . $param;
                 $params[$param] = $value;
@@ -249,7 +255,7 @@ final class DbalPostgresBulkExecutor implements BulkExecutorInterface
         $types = [];
 
         foreach ($changes as $field => $value) {
-            $value = ParameterValue::normalize($value, $this->connection->getDatabasePlatform(), $context->metadata->fieldTypes[$field] ?? null);
+            $value = $this->converter->toDatabaseValue($value, $context->metadata->fieldTypes[$field] ?? null);
             $column = $context->metadata->fieldToColumn[$field] ?? null;
             if ($column === null) {
                 continue;
@@ -280,7 +286,7 @@ final class DbalPostgresBulkExecutor implements BulkExecutorInterface
                 continue;
             }
 
-            $value = ParameterValue::normalize($row[$keyField], $this->connection->getDatabasePlatform(), $context->metadata->fieldTypes[$keyField] ?? null);
+            $value = $this->converter->toDatabaseValue($row[$keyField], $context->metadata->fieldTypes[$keyField] ?? null);
             if ($value === null) {
                 $parts[] = sprintf('%s IS NULL', $this->quoteIdentifier($column));
                 continue;

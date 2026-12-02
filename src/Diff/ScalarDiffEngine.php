@@ -8,10 +8,8 @@ use BackedEnum;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
-use Doctrine\DBAL\Types\Type;
-use Doctrine\DBAL\Types\Types;
 use Exception;
-use SyncForge\Executor\ParameterValue;
+use SyncForge\Metadata\ColumnTypes;
 
 final class ScalarDiffEngine implements DiffEngineInterface
 {
@@ -72,16 +70,16 @@ final class ScalarDiffEngine implements DiffEngineInterface
             }
 
             if ($this->needsTypeConversion($incomingValue, $type, $context)) {
-                \assert($context->platform !== null && $type !== null);
+                \assert($context->valueConverter !== null && $type !== null);
                 [$incoming, $existing] = $this->normalizeConverted(
-                    ParameterValue::normalize($incomingValue, $context->platform, $type),
+                    $context->valueConverter->toDatabaseValue($incomingValue, $type),
                     $existingValue,
                     $type,
                 );
             } else {
                 $incoming = $this->normalize($incomingValue, $type);
                 $existing = $this->normalize($existingValue, $type);
-                if ($type === Types::JSON && is_string($incoming) && is_string($existing)) {
+                if ($type === ColumnTypes::JSON && is_string($incoming) && is_string($existing)) {
                     $incoming = $this->canonicalJson($incoming);
                     $existing = $this->canonicalJson($existing);
                 }
@@ -99,8 +97,8 @@ final class ScalarDiffEngine implements DiffEngineInterface
     {
         return (is_array($value) || (is_object($value) && !$value instanceof DateTimeInterface))
             && $type !== null
-            && $context->platform !== null
-            && Type::hasType($type);
+            && $context->valueConverter !== null
+            && $context->valueConverter->hasType($type);
     }
 
     /**
@@ -111,7 +109,7 @@ final class ScalarDiffEngine implements DiffEngineInterface
      */
     private function normalizeConverted(mixed $converted, mixed $existing, string $type): array
     {
-        if ($type === Types::JSON && is_string($converted) && is_string($existing)) {
+        if ($type === ColumnTypes::JSON && is_string($converted) && is_string($existing)) {
             return [$this->canonicalJson($converted), $this->canonicalJson($existing)];
         }
 
@@ -152,6 +150,18 @@ final class ScalarDiffEngine implements DiffEngineInterface
 
     private function normalize(mixed $value, ?string $type): mixed
     {
+        if ($type === ColumnTypes::BOOLEAN) {
+            return $this->normalizeBoolean($value);
+        }
+
+        if ($type === ColumnTypes::INTEGER || $type === ColumnTypes::SMALLINT) {
+            return is_string($value) && preg_match('/^-?\d+$/', $value) === 1 ? (int) $value : $value;
+        }
+
+        if ($type === ColumnTypes::BIGINT) {
+            return is_int($value) || (is_string($value) && preg_match('/^-?\d+$/', $value) === 1) ? (string) $value : $value;
+        }
+
         if ($value instanceof DateTimeInterface) {
             return $this->normalizeDateTime($value, $type);
         }
@@ -170,6 +180,19 @@ final class ScalarDiffEngine implements DiffEngineInterface
      * Mirrors what the executors write: date columns keep only the date, timezone-aware columns keep the instant,
      * and other columns keep the wall-clock time of the value, which the database later returns in the PHP timezone.
      */
+    /**
+     * Drivers return booleans as bool, 0/1 or 't'/'f' depending on the platform.
+     */
+    private function normalizeBoolean(mixed $value): mixed
+    {
+        return match (true) {
+            is_bool($value) => $value,
+            $value === 1, $value === '1', $value === 't', $value === 'true' => true,
+            $value === 0, $value === '0', $value === 'f', $value === 'false' => false,
+            default => $value,
+        };
+    }
+
     private function normalizeDateTime(DateTimeInterface $value, ?string $type): string
     {
         if ($this->isDateType($type)) {
@@ -234,11 +257,11 @@ final class ScalarDiffEngine implements DiffEngineInterface
 
     private function isDateType(?string $type): bool
     {
-        return $type === Types::DATE_MUTABLE || $type === Types::DATE_IMMUTABLE;
+        return ColumnTypes::isDate($type);
     }
 
     private function isTimezoneAwareType(?string $type): bool
     {
-        return $type === Types::DATETIMETZ_MUTABLE || $type === Types::DATETIMETZ_IMMUTABLE;
+        return ColumnTypes::isTimezoneAware($type);
     }
 }

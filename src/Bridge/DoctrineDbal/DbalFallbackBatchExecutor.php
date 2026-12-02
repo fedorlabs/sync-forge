@@ -6,18 +6,25 @@ namespace SyncForge\Bridge\DoctrineDbal;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception;
+use Doctrine\DBAL\ParameterType;
 use SyncForge\Diff\DiffPlan;
 use SyncForge\Executor\BulkExecutorInterface;
 use SyncForge\Executor\DatabasePlatformContext;
 use SyncForge\Executor\ExecutionContext;
 use SyncForge\Executor\ExecutionResult;
-use SyncForge\Executor\ParameterValue;
+use SyncForge\Executor\ValueConverterInterface;
 
 final class DbalFallbackBatchExecutor implements BulkExecutorInterface
 {
+    private readonly ValueConverterInterface $converter;
+
+    /**
+     * @throws Exception
+     */
     public function __construct(
         private readonly Connection $connection,
     ) {
+        $this->converter = new DbalValueConverter($connection);
     }
 
     public function supports(DatabasePlatformContext $platform): bool
@@ -48,7 +55,7 @@ final class DbalFallbackBatchExecutor implements BulkExecutorInterface
                 if ($payload === []) {
                     continue;
                 }
-                $this->connection->insert($context->metadata->tableName, $payload);
+                $this->connection->insert($context->metadata->tableName, $payload, $this->typesFor($payload));
                 $inserted++;
             }
 
@@ -64,7 +71,7 @@ final class DbalFallbackBatchExecutor implements BulkExecutorInterface
                     continue;
                 }
 
-                $this->connection->update($context->metadata->tableName, $data, $criteria);
+                $this->connection->update($context->metadata->tableName, $data, $criteria, $this->typesFor([...$data, ...$criteria]));
                 $updated++;
             }
 
@@ -74,7 +81,7 @@ final class DbalFallbackBatchExecutor implements BulkExecutorInterface
                     continue;
                 }
 
-                $this->connection->delete($context->metadata->tableName, $criteria);
+                $this->connection->delete($context->metadata->tableName, $criteria, $this->typesFor($criteria));
                 $deleted++;
             }
 
@@ -94,7 +101,7 @@ final class DbalFallbackBatchExecutor implements BulkExecutorInterface
             if ($column === null) {
                 continue;
             }
-            $payload[$column] = ParameterValue::normalize($value, $this->connection->getDatabasePlatform(), $context->metadata->fieldTypes[$field] ?? null);
+            $payload[$column] = $this->converter->toDatabaseValue($value, $context->metadata->fieldTypes[$field] ?? null);
         }
 
         return $payload;
@@ -116,9 +123,28 @@ final class DbalFallbackBatchExecutor implements BulkExecutorInterface
             if ($column === null) {
                 continue;
             }
-            $criteria[$column] = ParameterValue::normalize($row[$field], $this->connection->getDatabasePlatform(), $context->metadata->fieldTypes[$field] ?? null);
+            $criteria[$column] = $this->converter->toDatabaseValue($row[$field], $context->metadata->fieldTypes[$field] ?? null);
         }
 
         return $criteria;
+    }
+
+    /**
+     * Without explicit types DBAL binds every value as a string, which turns false into an empty string.
+     *
+     * @param array<string,mixed> $values
+     * @return array<string,ParameterType>
+     */
+    private function typesFor(array $values): array
+    {
+        return array_map(
+            static fn (mixed $value): ParameterType => match (true) {
+                $value === null => ParameterType::NULL,
+                is_int($value) => ParameterType::INTEGER,
+                is_bool($value) => ParameterType::BOOLEAN,
+                default => ParameterType::STRING,
+            },
+            $values,
+        );
     }
 }
