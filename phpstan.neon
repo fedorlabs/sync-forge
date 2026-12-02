@@ -11,3 +11,11 @@ parameters:
   treatPhpDocTypesAsCertain: true
   checkUninitializedProperties: true
   reportUnmatchedIgnoredErrors: true
+  ignoreErrors:
+    -
+      # DBAL before 4.6 has only the static type registry, the deprecated API is the fallback there.
+      identifier: staticMethod.deprecated
+      paths:
+        - src/Bridge/DoctrineDbal/DbalValueConverter.php
+        - tests/Support/MoneyType.php
+      reportUnmatched: false

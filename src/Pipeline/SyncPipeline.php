@@ -109,7 +109,7 @@ final class SyncPipeline implements SyncPipelineInterface
                 $plan = $this->diffEngine->diff(
                     $incomingIndex->rowsByKey,
                     $existingIndex->rowsByKey,
-                    new DiffContext($diffMetadata, $context->keyFields, $platformContext->platform),
+                    new DiffContext($diffMetadata, $context->keyFields, $platformContext->valueConverter),
                 );
 
                 $chunkSkipped = 0;
@@ -388,7 +388,7 @@ final class SyncPipeline implements SyncPipelineInterface
         $plan = $this->diffEngine->diff(
             $incoming,
             $existingIndex->rowsByKey,
-            new DiffContext($metadata->withUpdatableFields(array_keys($context->markMissing)), $context->keyFields, $platformContext->platform),
+            new DiffContext($metadata->withUpdatableFields(array_keys($context->markMissing)), $context->keyFields, $platformContext->valueConverter),
         );
         $plan = $enricher->enrich(new DiffPlan([], $plan->updates, [], 0));
         if ($plan->updates === []) {

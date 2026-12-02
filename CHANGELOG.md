@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- Types are resolved through the type provider of the connection on doctrine/dbal 4.6+ (the static `Type` registry is deprecated there) and through the static registry on older versions. The value conversion moved from the static `Executor\ParameterValue` to `Executor\ValueConverterInterface` with `Bridge\DoctrineDbal\DbalValueConverter`, so `DatabasePlatformContext::$platform` and `DiffContext::$platform` (added in 0.3.0) became `$valueConverter`. The diff no longer depends on DBAL classes.
+
 ### Added
 - `SyncBuilder::updateFields()` limits comparison and updates to the given fields; `insertMissing(false)` and `updateExisting(false)` make a sync update-only or insert-only. Rows left out are counted in `SyncResult::$skipped`.
 - `SyncBuilder::markMissing()` writes values (for example `isActive = false`) to rows missing from the source instead of deleting them, with the guards of `deleteMissing()`. `SyncResult::$marked` and `$markedKeys` (with `returnDeleted()`) report it, and `touchOnChange()` rules apply.
@@ -11,6 +14,7 @@
 - `SyncBuilder::returnUpdated()` and `returnDeleted()` fill `SyncResult::$updatedKeys` and `$deletedKeys`, next to `returnInserted()`.
 
 ### Fixed
+- CI no longer fails on doctrine/dbal 4.6 deprecations (`Type::getType()`, `Type::hasType()`, the mutable date type constants).
 - The diff compares `boolean` columns independent of the driver representation (`true`, `1`, `'t'`) and `integer`, `smallint` and `bigint` columns independent of string or int results, so such rows are no longer updated on every sync.
 - The fallback executor binds booleans, integers and `null` with explicit types; `false` was written as an empty string.
 

@@ -12,13 +12,19 @@ use SyncForge\Executor\BulkExecutorInterface;
 use SyncForge\Executor\DatabasePlatformContext;
 use SyncForge\Executor\ExecutionContext;
 use SyncForge\Executor\ExecutionResult;
-use SyncForge\Executor\ParameterValue;
+use SyncForge\Executor\ValueConverterInterface;
 
 final class DbalFallbackBatchExecutor implements BulkExecutorInterface
 {
+    private readonly ValueConverterInterface $converter;
+
+    /**
+     * @throws Exception
+     */
     public function __construct(
         private readonly Connection $connection,
     ) {
+        $this->converter = new DbalValueConverter($connection);
     }
 
     public function supports(DatabasePlatformContext $platform): bool
@@ -95,7 +101,7 @@ final class DbalFallbackBatchExecutor implements BulkExecutorInterface
             if ($column === null) {
                 continue;
             }
-            $payload[$column] = ParameterValue::normalize($value, $this->connection->getDatabasePlatform(), $context->metadata->fieldTypes[$field] ?? null);
+            $payload[$column] = $this->converter->toDatabaseValue($value, $context->metadata->fieldTypes[$field] ?? null);
         }
 
         return $payload;
@@ -117,7 +123,7 @@ final class DbalFallbackBatchExecutor implements BulkExecutorInterface
             if ($column === null) {
                 continue;
             }
-            $criteria[$column] = ParameterValue::normalize($row[$field], $this->connection->getDatabasePlatform(), $context->metadata->fieldTypes[$field] ?? null);
+            $criteria[$column] = $this->converter->toDatabaseValue($row[$field], $context->metadata->fieldTypes[$field] ?? null);
         }
 
         return $criteria;
